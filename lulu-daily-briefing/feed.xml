@@ -2,7 +2,7 @@
 <rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" version="2.0">
   <channel>
     <title>露露的每日简报</title>
-    <link>https://podcasts.apple.com/us/podcast/%E9%9C%B2%E9%9C%B2%E7%9A%84%E6%AF%8F%E6%97%A5%E7%AE%80%E6%8A%A5/id6853613295</link>
+    <link>https://podcasts.apple.com/us/podcast/%E9%9C%B2%E9%9C%B2%E7%9A%84%E6%AF%8F%E6%97%A5%E7%AE%80%E6%8A%A5/id6853626659</link>
     <language>zh-CN</language>
     <description>每天早上，露露用中文分好类讲透全球大事：台海、美洲、欧洲、中东和其他地方，一段语音听完，约十二分钟。本节目由 AI 生成，主播为 AI 合成声音。</description>
     <itunes:author>露露</itunes:author>
@@ -13,6 +13,16 @@
     </itunes:category>
     <itunes:type>episodic</itunes:type>
     <copyright>露露的每日简报</copyright>
+    <item>
+      <title>每日简报：十二月三十日</title>
+      <description>露露用中文分好类讲十二月三十号的大事：台海暂无新通报，大陆贷款贴息延到二零二七年底；联合国安理会吵古巴问题无结果，美国未出示证据；俄乌今天七百对七百换俘，昨夜无人机照样打；霍尔木兹天然气船受损、印度船员丧生；苏丹与埃塞俄比亚边境对峙未解。 本期由 AI 生成，主播为 AI 合成声音。</description>
+      <pubDate>Wed, 30 Dec 2026 00:34:11 +0000</pubDate>
+      <enclosure url="https://muse.ai/podcasts/media/1423395017528463/a6b895af-60fd-4b9c-af29-2ae631b4f12c/ep-38f53911-8a25-44e8-bb59-ff6ba2ec77a2.mp3" length="13353572" type="audio/mpeg" />
+      <guid isPermaLink="false">https://muse.ai/podcasts/media/1423395017528463/a6b895af-60fd-4b9c-af29-2ae631b4f12c/ep-38f53911-8a25-44e8-bb59-ff6ba2ec77a2.mp3</guid>
+      <itunes:duration>833</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+      <itunes:episodeType>full</itunes:episodeType>
+    </item>
     <item>
       <title>每日简报：十二月二十九日完整版</title>
       <description>露露用中文分好类讲透十二月二十九号的大事：台海七架次军机五架次越线、六艘军舰，无人机绕东部外海；美国空袭哈瓦那后古巴断交，安理会开紧急会；俄乌明天七百对七百换俘，新年前可能有七十枚导弹大袭击；霍尔木兹海峡油轮接连遇袭，加沙死亡人数达七万五千。 本期由 AI 生成，主播为 AI 合成声音。</description>
