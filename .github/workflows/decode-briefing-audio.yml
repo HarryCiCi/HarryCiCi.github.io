@@ -1,0 +1,173 @@
+name: Sync daily briefing podcast
+
+# Self-contained daily sync for 露露的每日简报. Muse publishes each episode
+# to the personal feed (no approval needed); this workflow pulls that feed,
+# mirrors the audio into this repo (served to mainland China via jsDelivr,
+# since the muse.ai audio host is unreachable there), regenerates the
+# Apple-compliant feed.xml, and commits both. No daily push from Muse,
+# so no daily approval card for the user.
+
+on:
+  schedule:
+    # Beijing time (UTC+8): 08:45, 09:00, 09:30, 10:00, 10:30, 11:00.
+    # The episode is normally published to the personal feed by ~08:40.
+    - cron: "45 0 * * *"
+    - cron: "0 1 * * *"
+    - cron: "30 1 * * *"
+    - cron: "0 2 * * *"
+    - cron: "30 2 * * *"
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-daily-briefing
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull personal feed, mirror audio, rebuild compliant feed
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import urllib.request
+          import xml.etree.ElementTree as ET
+          from datetime import datetime, timedelta, timezone
+          from email.utils import format_datetime, parsedate_to_datetime
+          from pathlib import Path
+
+          PERSONAL_FEED = "https://muse.ai/podcasts/feed/1423395017528463/a6b895af-60fd-4b9c-af29-2ae631b4f12c"
+          AUDIO_BASE = ("https://fastly.jsdelivr.net/gh/HarryCiCi/HarryCiCi.github.io@master"
+                        "/lulu-daily-briefing/audio")
+          COVER_URL = ("https://is1-ssl.mzstatic.com/image/thumb/Podcasts211/v4/c3/b5/dc/"
+                       "c3b5dc5f-70ac-5d08-b0d7-a928493467c5/mza_9422720208091426720.png/1400x1400bb.jpg")
+          SHOW_LINK = ("https://podcasts.apple.com/us/podcast/"
+                       "%E9%9C%B2%E9%9C%B2%E7%9A%84%E6%AF%8F%E6%97%A5%E7%AE%80%E6%8A%A5/id6853626659")
+          DESCRIPTION = ("每天早上，露露用中文分好类讲透全球大事：台海、美洲、欧洲、中东和其他地方，"
+                         "一段语音听完，约十二分钟。本节目由 AI 生成，主播为 AI 合成声音。")
+          BEIJING = timezone(timedelta(hours=8))
+          ROOT = Path("lulu-daily-briefing")
+          AUDIO_DIR = ROOT / "audio"
+          AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+
+          ET.register_namespace("itunes", "http://www.itunes.com/dtds/podcast-1.0.dtd")
+          IT = "{http://www.itunes.com/dtds/podcast-1.0.dtd}"
+
+          def fetch(url):
+              req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+              with urllib.request.urlopen(req, timeout=120) as r:
+                  return r.read()
+
+          # --- read the personal feed (only published episodes appear there) ---
+          src = ET.fromstring(fetch(PERSONAL_FEED))
+          episodes = []
+          for item in src.iter("item"):
+              title = (item.findtext("title") or "").strip()
+              enclosure = item.find("enclosure")
+              url = enclosure.get("url") if enclosure is not None else None
+              if not title or not url:
+                  continue
+              guid = (item.findtext("guid") or url).strip()
+              pub = parsedate_to_datetime(item.findtext("pubDate"))
+              if pub.tzinfo is None:
+                  pub = pub.replace(tzinfo=timezone.utc)
+              episodes.append({
+                  "title": title,
+                  "description": (item.findtext("description") or "").strip(),
+                  "url": url,
+                  "guid": guid,
+                  "pub": pub,
+                  "duration": (item.findtext(IT + "duration") or "").strip(),
+                  "date": pub.astimezone(BEIJING).strftime("%Y-%m-%d"),
+              })
+          if not episodes:
+              raise SystemExit("no episodes in personal feed")
+
+          # Dedupe: same guid once; same calendar date keep only the latest.
+          by_guid = {}
+          for e in episodes:
+              if e["guid"] not in by_guid or e["pub"] > by_guid[e["guid"]]["pub"]:
+                  by_guid[e["guid"]] = e
+          by_date = {}
+          for e in by_guid.values():
+              if e["date"] not in by_date or e["pub"] > by_date[e["date"]]["pub"]:
+                  by_date[e["date"]] = e
+          episodes = sorted(by_date.values(), key=lambda e: e["pub"], reverse=True)
+
+          # --- mirror audio into the repo at 56 kbps mono ---
+          for e in episodes:
+              dest = AUDIO_DIR / f"episode-{e['date']}.mp3"
+              if dest.exists() and dest.stat().st_size > 100_000:
+                  print(f"keep {dest} ({dest.stat().st_size} bytes)")
+                  continue
+              print(f"fetch {e['date']} from {e['url']}")
+              Path("/tmp/src.mp3").write_bytes(fetch(e["url"]))
+              subprocess.run(
+                  ["ffmpeg", "-v", "error", "-y", "-i", "/tmp/src.mp3",
+                   "-codec:a", "libmp3lame", "-b:a", "56k", "-ac", "1", str(dest)],
+                  check=True)
+              print(f"stored {dest} ({dest.stat().st_size} bytes)")
+
+          # --- rebuild the Apple-compliant feed ---
+          def sub(parent, tag, text=None, **attrs):
+              el = ET.SubElement(parent, tag, attrs)
+              if text is not None:
+                  el.text = text
+              return el
+
+          rss = ET.Element("rss", {"version": "2.0"})
+          ch = ET.SubElement(rss, "channel")
+          sub(ch, "title", "露露的每日简报")
+          sub(ch, "link", SHOW_LINK)
+          sub(ch, "language", "zh-CN")
+          sub(ch, "description", DESCRIPTION)
+          sub(ch, IT + "author", "露露")
+          sub(ch, IT + "explicit", "false")
+          sub(ch, IT + "image", href=COVER_URL)
+          cat = ET.SubElement(ch, IT + "category", {"text": "News"})
+          ET.SubElement(cat, IT + "category", {"text": "Daily News"})
+          sub(ch, IT + "type", "episodic")
+          sub(ch, "copyright", "露露的每日简报")
+
+          for e in episodes:
+              item = ET.SubElement(ch, "item")
+              sub(item, "title", e["title"])
+              desc = e["description"]
+              if "AI" not in desc:
+                  desc = (desc + " 本期由 AI 生成，主播为 AI 合成声音。").strip()
+              sub(item, "description", desc)
+              sub(item, "pubDate", format_datetime(e["pub"]))
+              audio = AUDIO_DIR / f"episode-{e['date']}.mp3"
+              sub(item, "enclosure",
+                  url=f"{AUDIO_BASE}/episode-{e['date']}.mp3",
+                  length=str(audio.stat().st_size), type="audio/mpeg")
+              sub(item, "guid", e["guid"], isPermaLink="false")
+              if e["duration"]:
+                  sub(item, IT + "duration", e["duration"])
+              sub(item, IT + "explicit", "false")
+              sub(item, IT + "episodeType", "full")
+
+          ET.indent(rss, space="  ")
+          (ROOT / "feed.xml").write_text(
+              '<?xml version="1.0" encoding="UTF-8"?>\n'
+              + ET.tostring(rss, encoding="unicode") + "\\n",
+              encoding="utf-8")
+          print(f"feed.xml rebuilt with {len(episodes)} episode(s), "
+                f"latest {episodes[0]['date']}")
+          PY
+      - name: Commit feed and audio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lulu-daily-briefing/feed.xml lulu-daily-briefing/audio
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+            exit 0
+          fi
+          git commit -m "Sync daily briefing podcast [skip ci]"
+          git push
